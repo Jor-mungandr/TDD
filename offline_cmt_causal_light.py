@@ -1,4 +1,4 @@
-"""20-step NLoS replay for local and global CMT, with optional baselines."""
+"""Causal NLoS replay for local and global CMT, with optional baselines."""
 import argparse
 import csv
 from pathlib import Path
@@ -51,7 +51,15 @@ def policy_observation(env):
 def replay(path, slnr_only=False, use_global_cmt=True, grid_step=CMT_GRID_STEP,
            link_powers=False, snr_factors=None, prebeam_targets=None, bs=15, ap=10,
            widths=WIDTHS, benchmark=False, policy=None, policy_only=False,
-           on_transition=None, setup=None):
+           on_transition=None, setup=None, frames=None):
+    """Replay one trajectory; `frames` overrides the legacy STEPS=20 footing.
+
+    All methods (fixed-width CMT, joint SLNR, TD3-CMT) share this frame loop,
+    so changing `frames` keeps every method on the same number of frames.
+    """
+    frames = STEPS if frames is None else int(frames)
+    if frames < 1:
+        raise ValueError("frames must be positive")
     with np.load(path) as track:
         n_users = int(track["num_users"])
         if not 1 <= n_users <= 16 or track["user_pos_seq"].shape[1] != n_users:
@@ -63,10 +71,10 @@ def replay(path, slnr_only=False, use_global_cmt=True, grid_step=CMT_GRID_STEP,
         raise ValueError("Trajectory and replay environment UE counts differ")
     with np.load(path) as track:
         assert np.isclose(track["dt"], env.channel.dt)
-        env.external_trajectory = track["user_pos_seq"][:STEPS + 1]
-        velocities = track["user_vel_seq"][:STEPS]
+        env.external_trajectory = track["user_pos_seq"][:frames + 1]
+        velocities = track["user_vel_seq"][:frames]
         env.traj_max_len = len(env.external_trajectory)
-        assert env.traj_max_len == STEPS + 1
+        assert env.traj_max_len == frames + 1
         env.external_channel_seed = int(track["episode_rng_seed"])
         reset(env, int(track["gen_seed"]))
     if prebeam_targets or benchmark or policy_only:
@@ -74,7 +82,7 @@ def replay(path, slnr_only=False, use_global_cmt=True, grid_step=CMT_GRID_STEP,
         power_scales = ([(target, 10 ** (target / 10) / nominal_snr) for target in prebeam_targets]
                         if prebeam_targets else [(10 * np.log10(nominal_snr), 1.0)])
     last_observation = last_feedback = None
-    for frame in range(STEPS):
+    for frame in range(frames):
         rng = np.random.default_rng(120 + frame)
         pos, forecast = predict_position(env, velocities[frame], rng)
         assert all(len(v) == 6 for v in env.scene.user_serving_devices.values())
@@ -198,7 +206,7 @@ def replay(path, slnr_only=False, use_global_cmt=True, grid_step=CMT_GRID_STEP,
                     if on_transition is not None:
                         next_state = np.concatenate((policy_observation(env), observation, last_feedback))
                         on_transition(state, (2 * policy_indices - 1).ravel().astype(np.float32),
-                                      se / n_users, next_state, frame == STEPS - 1)
+                                      se / n_users, next_state, frame == frames - 1)
                 row = (frame + 1, width, target, se, desired.mean(), sinr.mean(),
                        30 + 10 * np.log10(env.tx_power_bs_lin * scale),
                        30 + 10 * np.log10(env.tx_power_ap_lin * scale),

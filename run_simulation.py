@@ -19,13 +19,12 @@ UE = N_UE
 VELOCITY = (V_MIN, V_MAX)
 MAIN_POWER_DBM = 15.0
 SMALL_POWER_DBM = 10.0
-PREBEAM_SNR_DB = 10.0  # Set to None to use the fixed power budgets above.
+PREBEAM_SNR_DB = 20  # Set to None to use the fixed power budgets above.
 GRID_M = CMT_GRID_STEP
 WIDTHS = tuple(W)  # Narrow and wide CMT in settings.py.
+FRAMES = 99        # Shared by every method in replay (fixed CMT, SLNR, TD3-CMT).
 EPISODES = 1
-TD3_CHECKPOINT = None  # Path to the matching .pt file, with a .json sidecar.
-
-
+TD3_CHECKPOINT = "experiments/AP24_UE16/train_20261226_200257_296786/model42.pt"
 def matches(path):
     try:
         with np.load(path) as track:
@@ -35,7 +34,7 @@ def matches(path):
                     and np.isclose(track["dt"], DT)
                     and np.allclose([track["v_min"], track["v_max"]], VELOCITY)
                     and track["user_pos_seq"].shape[1:] == (UE, 3)
-                    and len(track["user_pos_seq"]) >= STEPS + 1
+                    and len(track["user_pos_seq"]) >= FRAMES + 1
                     and track["user_vel_seq"].shape == track["user_pos_seq"].shape)
     except (KeyError, ValueError, OSError):
         return False
@@ -68,7 +67,7 @@ def find_tracks():
             continue
         with redirect_stdout(StringIO()):
             positions, velocity, loss, n_ap, _, _ = generate_trajectory_episode(
-                seed[0], seed[1], num_users=UE, max_steps=STEPS + 1,
+                seed[0], seed[1], num_users=UE, max_steps=FRAMES + 1,
                 v_min=VELOCITY[0], v_max=VELOCITY[1], speed_regime_enabled=False,
             )
             _, path = save_episode_trajectory(
@@ -137,23 +136,26 @@ def main():
             print(f"轨迹 {path.relative_to(ROOT)}", flush=True)
             for row in replay(path, grid_step=GRID_M, prebeam_targets=targets,
                               bs=MAIN_POWER_DBM, ap=SMALL_POWER_DBM, widths=WIDTHS,
-                              benchmark=True, policy=policy):
+                              benchmark=True, policy=policy, frames=FRAMES):
                 writer.writerow([path.relative_to(ROOT), *row])
                 totals.setdefault((row[-1], row[1]), []).append(row[3])
     with (out / "summary.csv").open("w", newline="", encoding="utf-8-sig") as handle:
         writer = csv.writer(handle)
-        writer.writerow(["method", "width", "frames", "mean_se", "frames_ge120", "status"])
+        writer.writerow(["method", "width", "frames", "min_se", "mean_se", "max_se",
+                         "frames_ge120", "status"])
         for (method, width), values in totals.items():
-            result = round(float(np.mean(values)), 3)
-            writer.writerow([method, width, len(values), result, sum(v >= 120 for v in values), "完成"])
-            print(f"{method} {width}: {result:.3f} bit/s/Hz")
+            low, mean, high = (round(float(f(values)), 3)
+                               for f in (np.min, np.mean, np.max))
+            writer.writerow([method, width, len(values), low, mean, high,
+                             sum(v >= 120 for v in values), "完成"])
+            print(f"{method} {width}: min={low:.3f} mean={mean:.3f} max={high:.3f} bit/s/Hz")
         if policy is None:
-            writer.writerow(["TD3-CMT", "", 0, "", "", status])
+            writer.writerow(["TD3-CMT", "", 0, "", "", "", "", status])
             print(f"TD3-CMT：{status}")
     (out / "config.json").write_text(json.dumps({
         "ue": UE, "velocity_m_s": VELOCITY, "total_aps": N_AP, "layout": LAYOUT,
         "dt": DT, "grid_m": GRID_M, "small_rf": 8, "nlos": True, "reradiation": False,
-        "widths": WIDTHS, "frames_per_track": STEPS, "prebeam_snr_db": PREBEAM_SNR_DB,
+        "widths": WIDTHS, "frames_per_track": FRAMES, "prebeam_snr_db": PREBEAM_SNR_DB,
         "main_power_dbm": MAIN_POWER_DBM, "small_power_dbm": SMALL_POWER_DBM,
         "tracks": [str(p.relative_to(ROOT)) for p in tracks], "td3_status": status,
     }, ensure_ascii=False, indent=2), encoding="utf-8")

@@ -1,4 +1,6 @@
 import os
+import random
+
 import numpy as np
 import matplotlib.pyplot as plt
 from env_v import THzPrecodingEnv
@@ -189,6 +191,8 @@ if __name__ == "__main__":
     parser.add_argument("--steps", type=int, default=100, help="Number of stored positions")
     parser.add_argument("--out-dir", type=Path, help="Override the generated trajectory directory")
     parser.add_argument("--v", nargs=2, type=float, default=(V_MIN, V_MAX))
+    parser.add_argument("--seed", type=int, default=None,
+                        help="Base seed for reproducibility. Omit to randomize every run.")
     args = parser.parse_args()
     if not 1 <= args.ue <= 16 or args.episodes < 1 or args.steps < 2 or not 0 <= args.v[0] <= args.v[1]:
         parser.error("Require 1–16 UEs, positive episodes, at least two positions and a valid speed interval")
@@ -218,9 +222,19 @@ if __name__ == "__main__":
     out_dir = args.out_dir or out_dir
     os.makedirs(out_dir, exist_ok=True)
 
+    if args.seed is None:
+        traj_base = random.SystemRandom().randint(0, 10_000_000)
+        ch_base = random.SystemRandom().randint(0, 10_000_000)
+        print(f"本次随机 seed: traj_base={traj_base}, ch_base={ch_base} "
+              f"(用 --seed {traj_base} 可复现)")
+    else:
+        traj_base = args.seed
+        ch_base = args.seed + 1_000_000
+        print(f"本次固定 seed: traj_base={traj_base}, ch_base={ch_base}")
+
     for ep_idx in range(num_episodes):
-        traj_seed = 42 + ep_idx
-        ch_seed = 54213 + ep_idx
+        traj_seed = traj_base + ep_idx
+        ch_seed = ch_base + ep_idx
         v_lo, v_hi = episode_speed_range(ep_idx)
 
         pos_sequence, vel_sequence, pl_sequence, num_aps_cfg, _, _ = (

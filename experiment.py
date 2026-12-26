@@ -182,13 +182,17 @@ def evaluate_config(c, m, out):
     policies = [make_policy(pi) for _, pi in models]
     cases = sorted(c.folder.glob("trajectory_ep_*.npz")) if c.folder else c.routes
     rows = []
+    # Extra per-frame range columns (Gbps, same unit as the existing averages).
+    stats_cols = [f"{stat}_{label}" for label in (*W, "TD3")
+                  for stat in ("min", "max")]
+    ranges_rows = []
     with (
         (out / "routes.csv").open("w", newline="") as h,
         (out / "actions.csv").open("w", newline="") as g,
     ):
         w = csv.writer(h)
         a = csv.writer(g)
-        w.writerow(["file", "seed", "frames", *W, "TD3"])
+        w.writerow(["file", "seed", "frames", *W, "TD3", *stats_cols])
         a.writerow(["file", "model", "seed", "rate", *W])
         for item in cases:
             if c.folder:
@@ -248,10 +252,18 @@ def evaluate_config(c, m, out):
                 a.writerow([name, "TD3", seed, score, *freq])
             row = [n, *fixed, float(np.mean(scores))]
             rows.append(row)
-            w.writerow([name, k, *row])
+            # One series per reported average: each fixed width and the policy.
+            series = [*(0.8 * result["fixed"].T), 0.8 * result["policies"].mean(0)]
+            ranges = [float(f(s)) for s in series for f in (np.min, np.max)]
+            ranges_rows.append(ranges)
+            w.writerow([name, k, *row, *ranges])
             h.flush()
             print(name, row[-1], flush=True)
     values = np.array(rows)
+    ranges_values = np.array(ranges_rows)
+    global_min = ranges_values[:, 0::2].min(0)
+    global_max = ranges_values[:, 1::2].max(0)
+    global_ranges = np.column_stack((global_min, global_max)).ravel()
     with (out / "summary.csv").open("w", newline="") as h:
         w = csv.writer(h)
         w.writerow(
@@ -265,6 +277,7 @@ def evaluate_config(c, m, out):
                 "frames",
                 *W,
                 "TD3",
+                *stats_cols,
             ]
         )
         w.writerow(
@@ -277,6 +290,7 @@ def evaluate_config(c, m, out):
                 c.dt,
                 int(values[:, 0].sum()),
                 *np.average(values[:, 1:], axis=0, weights=values[:, 0]),
+                *global_ranges,
             ]
         )
     print(out.resolve())
