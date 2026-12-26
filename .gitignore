@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.ruff_cache/
+
+# 日志 / 缓存字典 / 模型权重 / 图片
+*.log
+*.npz
+*.pt
+*.png
+
+# 生成的轨迹与评估/实验产物目录
+$run/
+gen_trajectories_*/
+simulation_results/
+offline_center/
+smoke_check/
+sweeps/
+experiments/
