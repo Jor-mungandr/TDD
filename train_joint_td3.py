@@ -88,8 +88,8 @@ def make_training_track(path, c, seed):
     if len(pos) != STEPS + 1:
         raise RuntimeError(f"Training route {seed} must have {STEPS + 1} positions")
     np.savez_compressed(path, user_pos_seq=pos, user_vel_seq=vel, num_users=c.ue,
-                        gen_seed=seed, episode_rng_seed=rng_seed, dt=DT, layout=LAYOUT,
-                        total_aps=N_AP, v_min=left, v_max=right)
+                        num_aps=N_AP - 1, gen_seed=seed, episode_rng_seed=rng_seed,
+                        dt=DT, layout=LAYOUT, total_aps=N_AP, v_min=left, v_max=right)
 
 
 def train(c, out):

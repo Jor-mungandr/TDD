@@ -40,7 +40,7 @@
 
 固定 CMT、预训练策略和 TD3 结果在 experiments 下，SLNR 在 slnr_tests 下。各结果按布局、用户数、主 AP 功率、小型 AP 功率、速度和时间戳分目录。summary.csv 中速率为系统和速率，单位 Gbps。除以 0.8 得到系统总频谱效率，单位 bit/s/Hz。
 
-训练和测试评估均调用 joint_cmt.py 的 global_cmt：每帧先由各 AP 的射频子空间构造预测信道块，再对每个用户联合求解所服务 AP 的基带权，跨 AP 统一泄漏项由各 AP 的本地 CMT 展宽协方差块组成。channels.device_design、env_v._solve_mmse_precoder 中的逐 AP 求解仅保留作离线基线对照，不再进入训练或测试主链路；slnr.py 仍为逐 AP SLNR 基线。训练目录保存 pre{seed}.pt（初始策略）、best{seed}.pt（最优验证策略）及其 JSON 元数据，测试读取同一套检查点。
+训练和测试评估均调用 joint_cmt.py 的 global_cmt：每帧先由各 AP 的射频子空间构造预测信道块，再对每个用户联合求解所服务 AP 的基带权，跨 AP 统一泄漏项由各 AP 的本地 CMT 展宽协方差块组成。channels.device_design、env_v._solve_mmse_precoder 中的逐 AP 求解仅保留作离线基线对照，不再进入训练或测试主链路；slnr.py 仍为逐 AP SLNR 基线。默认只使用一个种子，训练阶段不做验证/测试，训练结束保存最终模型 model{seed}.pt 及同名 JSON 元数据。结果目录按 AP-UE 数量命名（如 experiments/AP24_UE16），不含功率和速度；测试未指定 --model 时自动选择该目录下最近完成的训练模型，并按 --folder 中的轨迹文件名逐条评估。
 
 ## 验证范围
 
